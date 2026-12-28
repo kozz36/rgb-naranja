@@ -1,0 +1,52 @@
+# thermalright-panel
+
+Ultralight dashboard for the Thermalright 1600×720 OLED panel: CPU, GPU and RAM readings
+around a picture whose own tones follow the text colour. No Qt and no OpenGL.
+
+It does not drive the panel yet. The current commands never open the USB device:
+
+```sh
+cargo build --release
+target/release/thermalright-panel preview frame.png 20   # 20 s of real sensor data, one PNG
+target/release/thermalright-panel bench                  # cost per frame
+cargo test --release
+```
+
+Needs `libturbojpeg` and the DejaVu Sans fonts. GPU readings need an NVIDIA driver with NVML.
+A sensor that is missing shows a dash.
+
+## Colour and burn-in
+
+- The text turns through the RGB wheel. The gold of the picture follows it and the blue-grey
+  figure takes the negative. The figure passes through white three times per turn.
+- The picture drifts sideways and every text block follows its own slow path.
+
+## Settings
+
+Optional file `~/.config/rgb-naranja/panel.conf`, or `--config FILE`. Defaults:
+
+```ini
+# one full colour turn
+wheel_seconds = 600
+# percent
+saturation = 85
+# strength of the white pass, percent
+white = 85
+# picture, percent
+brightness = 62
+# visibility of the wall, percent
+wall = 14
+# horizontal position of the face, percent
+focus = 50
+# pixels, up to 60
+image_drift = 36
+# pixels, up to 16
+text_drift = 12
+mirror = false
+title = MASTER
+```
+
+`art`, `mask`, `font` and `font_bold`
+take file paths. The picture is not in this repository; by default it is read from
+`~/.local/share/rgb-naranja/panel/` (`art.jpg`, and `mask.png` where red marks the figure
+and green the back of the throne).
