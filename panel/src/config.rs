@@ -21,6 +21,8 @@ pub struct Config {
     pub text_drift: f32,
     pub mirror: bool,
     pub title: String,
+    /// Shell command, called with `off` or `on` as the monitors sleep and wake. Empty: none.
+    pub standby_command: String,
     pub art: PathBuf,
     pub mask: PathBuf,
     pub font: PathBuf,
@@ -48,6 +50,7 @@ impl Default for Config {
             text_drift: 12.0,
             mirror: false,
             title: "MASTER".into(),
+            standby_command: String::new(),
             art: data.join("art_wide.jpg"),
             mask: data.join("mask_wide.png"),
             font: fonts.join("DejaVuSans.ttf"),
@@ -96,6 +99,7 @@ impl Config {
                         value.parse().map_err(|_| at("mirror must be true or false".into()))?
                 }
                 "title" => c.title = value.into(),
+                "standby_command" => c.standby_command = value.into(),
                 "art" => c.art = value.into(),
                 "mask" => c.mask = value.into(),
                 "font" => c.font = value.into(),
@@ -113,8 +117,9 @@ mod tests {
 
     #[test]
     fn reads_values_and_keeps_defaults_for_the_rest() {
-        let c = Config::parse("# note\n\nfocus = 42\nmirror=true\ntitle = LAB\n").unwrap();
+        let c = Config::parse("# note\n\nfocus = 42\nmirror=true\ntitle = LAB\nstandby_command = A=1 x.sh\n").unwrap();
         assert_eq!((c.focus, c.mirror, c.title.as_str()), (42.0, true, "LAB"));
+        assert_eq!(c.standby_command, "A=1 x.sh");
         assert_eq!(c.wheel_seconds, Config::default().wheel_seconds);
     }
 

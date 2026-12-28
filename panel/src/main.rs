@@ -6,6 +6,7 @@ mod live;
 mod monitors;
 mod scene;
 mod sensors;
+mod standby;
 mod usb;
 
 use config::Config;
@@ -142,7 +143,9 @@ fn run() -> Result<(), String> {
                 Some(_) => Some(Duration::from_secs(count(rest.first(), 1)?.into())),
                 None => None,
             };
-            live::run(load_scene(load_config(path)?)?, limit)
+            let config = load_config(path)?;
+            let standby_command = config.standby_command.clone();
+            live::run(load_scene(config)?, standby_command, limit)
         }
         ["-h" | "--help"] => {
             println!("{HELP}");

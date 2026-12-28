@@ -1,5 +1,5 @@
 //! The live loop: one frame per second until a signal, a time limit or a USB error.
-use crate::{HEIGHT, WIDTH, clock, cpu_time, jpeg::Encoder, monitors, scene::Scene, sensors::Sensors, unix_time, usb};
+use crate::{HEIGHT, WIDTH, clock, cpu_time, jpeg::Encoder, monitors, scene::Scene, sensors::Sensors, standby::Standby, unix_time, usb};
 use std::{
     fs::{File, OpenOptions},
     os::fd::AsRawFd,
@@ -57,13 +57,14 @@ fn turn(rgba: &mut [u8]) {
     rgba.as_chunks_mut::<4>().0.reverse();
 }
 
-pub fn run(mut scene: Scene, limit: Option<Duration>) -> Result<(), String> {
+pub fn run(mut scene: Scene, standby_command: String, limit: Option<Duration>) -> Result<(), String> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).ok_or("XDG_RUNTIME_DIR is not set")?;
     let _lock = lock(&runtime)?;
     catch_signals();
     let mut encoder = Encoder::new()?;
     let black = encoder.encode(&[0, 0, 0, 255].repeat(WIDTH * HEIGHT), WIDTH, HEIGHT)?.to_vec();
     let mut sensors = Sensors::new();
+    let mut standby = Standby::new(standby_command);
     let mut panel = usb::Panel::connect(usb::UsbLink::open()?)?;
     eprintln!("panel connected: variant {}, turned {}", panel.variant, panel.upside_down());
 
@@ -77,6 +78,7 @@ pub fn run(mut scene: Scene, limit: Option<Duration>) -> Result<(), String> {
                 eprintln!("{}", if state { "monitors off: panel black" } else { "monitors on" });
             }
             asleep = state;
+            standby.update(asleep, Instant::now());
             poll = Instant::now() + MONITOR_POLL;
         }
         sensors.sample();
