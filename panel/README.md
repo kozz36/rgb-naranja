@@ -45,6 +45,7 @@ After changing the settings, run `systemctl --user restart thermalright-panel`.
 - The text turns through the RGB wheel. The gold of the picture follows it and the blue-grey
   figure takes the negative. The figure passes through white three times per turn.
 - The picture drifts sideways and every text block follows its own slow path.
+  The big temperatures travel further, because their strokes are wider.
 
 ## Settings
 

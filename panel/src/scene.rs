@@ -21,6 +21,8 @@ pub struct Scene {
     regular: FontVec,
     bold: FontVec,
     frame: Pixmap,
+    #[cfg(test)]
+    boxes: Vec<(u32, tiny_skia::Rect)>,
 }
 
 #[derive(Clone, Copy)]
@@ -37,6 +39,11 @@ pub fn wheel(degrees: f64) -> [u8; 3] {
         let k = (n + h / 60.0) % 6.0;
         (255.0 * (1.0 - s * k.min(4.0 - k).clamp(0.0, 1.0))).round() as u8
     })
+}
+
+/// Slow triangle wave in -1..1. Unlike a sine it does not linger at the ends.
+fn sweep(time: f64, period: f64, phase: f64) -> f64 {
+    (TAU * time / period + phase).sin().asin() / (TAU / 4.0)
 }
 
 /// Graph limits: whole fives around the data, at least ten degrees apart.
@@ -65,16 +72,26 @@ struct Pen<'a> {
     time: f64,
     drift: f64,
     shift: Transform,
+    /// Vertical position of the card being drawn; every block of the card shares it.
+    lift: f64,
+    #[cfg(test)]
+    boxes: Vec<(u32, tiny_skia::Rect)>,
+    #[cfg(test)]
+    current: u32,
 }
 
 impl Pen<'_> {
     /// Every block follows its own slow path, so neighbours never move together.
     fn block(&mut self, n: u32) {
+        #[cfg(test)]
+        {
+            self.current = n;
+        }
         let n = n as f64;
         let (p, q) = (83.0 + n * 17.0, 131.0 + (n * 29.0) % 71.0);
         self.shift = Transform::from_translate(
             (self.drift * (TAU * self.time / p + n * 2.4).sin()) as f32,
-            (self.drift * 0.7 * (TAU * self.time / q + n * 1.7).sin()) as f32,
+            (self.lift + self.drift * 0.7 * (TAU * self.time / q + n * 1.7).sin()) as f32,
         );
     }
 
@@ -133,6 +150,8 @@ impl Pen<'_> {
             pen += font.h_advance_unscaled(id) * scale;
         }
         if let Some(path) = path.finish() {
+            #[cfg(test)]
+            self.boxes.push((self.current, path.bounds().transform(self.shift).unwrap()));
             self.stroke(&path, if px > 100.0 { 8.0 } else { 5.0 }, &black());
             self.frame.fill_path(&path, &self.paint(1.0), FillRule::Winding, self.shift, None);
         }
@@ -153,9 +172,14 @@ impl Pen<'_> {
 
     fn card(&mut self, n: u32, x: f32, name: &str, unit: &Unit) {
         use Align::*;
+        self.lift = self.drift * 1.5 * sweep(self.time, 733.0, n as f64);
         self.block(n);
         self.text(name, x, 186.0, 29.0, true, Left);
         self.block(n + 1);
+        // The strokes of the big digits are wider than the normal drift. They need a longer path,
+        // or their centre would never rest.
+        let wide = self.drift * 1.9 * sweep(self.time, 437.0, n as f64);
+        self.shift = self.shift.post_translate(wide as f32, 0.0);
         let value = whole(unit.temperature);
         let size = if value.chars().count() > 2 { 160.0 } else { 210.0 };
         let w = self.text(&value, x - 8.0, 368.0, size, true, Left);
@@ -163,11 +187,14 @@ impl Pen<'_> {
         self.block(n + 2);
         let w = self.text(&format!("{} %", whole(unit.load)), x, 438.0, 46.0, true, Left);
         self.text("uso", x + w + 12.0, 438.0, 24.0, true, Left);
-        self.block(n + 3);
+        // Same block: with high values there is no room for these two to move apart.
         self.text(&format!("{} W", whole(unit.watts)), x + COLUMN, 438.0, 46.0, true, Right);
         self.block(n + 4);
         self.bar(x, 470.0, COLUMN, unit.load);
-        let Some((low, high)) = limits(&unit.history) else { return };
+        let Some((low, high)) = limits(&unit.history) else {
+            self.lift = 0.0;
+            return;
+        };
         let mut path = PathBuilder::new();
         let empty = HISTORY - unit.history.len();
         for (i, t) in unit.history.iter().enumerate() {
@@ -180,6 +207,7 @@ impl Pen<'_> {
             self.stroke(&path, 3.0, &self.paint(1.0));
         }
         self.text(&format!("5 min · {low:.0}–{high:.0} °C"), x, 606.0, 20.0, true, Left);
+        self.lift = 0.0;
     }
 }
 
@@ -195,6 +223,8 @@ impl Scene {
             regular: font(&config.font)?,
             bold: font(&config.font_bold)?,
             frame: Pixmap::new(WIDTH as u32, HEIGHT as u32).ok_or("no memory for the frame")?,
+            #[cfg(test)]
+            boxes: Vec::new(),
             config,
             art,
         })
@@ -221,6 +251,11 @@ impl Scene {
             time,
             drift: c.text_drift as f64,
             shift: Transform::identity(),
+            lift: 0.0,
+            #[cfg(test)]
+            boxes: Vec::new(),
+            #[cfg(test)]
+            current: 0,
         };
         pen.block(0);
         pen.text(&c.title, LEFT, 100.0, 52.0, true, Left);
@@ -237,6 +272,10 @@ impl Scene {
         let amount = r.ram.map_or("–".into(), |(u, t)| format!("{u:.1} / {t:.0} GB").replace('.', ","));
         pen.text(&amount, RIGHT, 672.0, 26.0, false, Left);
         pen.text(&format!("{} %", whole(percent)), RIGHT + COLUMN, 672.0, 26.0, true, Right);
+        #[cfg(test)]
+        {
+            self.boxes = pen.boxes;
+        }
         self.frame.data_mut()
     }
 }
@@ -269,6 +308,36 @@ mod tests {
             assert!(data != last);
             last = data;
         }
+    }
+
+    /// Largest texts at many moments of the slow paths.
+    fn check_gaps(temperature: f32, drift: f32) {
+        let mut s = Scene::new(Config { text_drift: drift, ..Config::default() }, None).unwrap();
+        let u = Unit { watts: Some(288.0), ..unit(temperature) };
+        let r = Readings { cpu: u.clone(), gpu: u, ram: Some((88.8, 128.0)) };
+        for i in 0..200 {
+            s.draw(i as f64 * 61.0, "08:08", &r);
+            for (i, a) in s.boxes.iter().enumerate() {
+                for b in &s.boxes[i + 1..] {
+                    assert!(a.0 == b.0 || a.1.intersect(&b.1).is_none(), "{a:?} touches {b:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn blocks_never_touch() {
+        check_gaps(88.0, 12.0);
+    }
+
+    #[test]
+    fn blocks_never_touch_with_three_digits() {
+        check_gaps(100.0, 12.0);
+    }
+
+    #[test]
+    fn blocks_never_touch_at_the_largest_drift() {
+        check_gaps(88.0, 16.0);
     }
 
     #[test]
