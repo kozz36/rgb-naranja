@@ -60,7 +60,7 @@ white = 85
 # picture, percent
 brightness = 62
 # visibility of the wall, percent
-wall = 22
+wall = 17
 # picture size, percent; smaller shows more of the body
 zoom = 78
 # horizontal position of the face, percent

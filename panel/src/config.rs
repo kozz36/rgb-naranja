@@ -40,7 +40,7 @@ impl Default for Config {
             saturation: 85.0,
             white: 85.0,
             brightness: 62.0,
-            wall: 22.0,
+            wall: 17.0,
             zoom: 78.0,
             face: 1193.0,
             focus: 50.0,
