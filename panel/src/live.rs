@@ -72,7 +72,7 @@ pub fn run(mut scene: Scene, limit: Option<Duration>) -> Result<(), String> {
     let mut sending = Duration::ZERO;
     while !STOP.load(Ordering::Relaxed) && limit.is_none_or(|l| start.elapsed() < l) {
         if Instant::now() >= poll {
-            let state = monitors::asleep();
+            let state = monitors::asleep(&runtime);
             if state != asleep {
                 eprintln!("{}", if state { "monitors off: panel black" } else { "monitors on" });
             }

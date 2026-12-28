@@ -19,6 +19,27 @@ A USB error ends it with a non-zero exit, so that a supervisor can restart it.
 Needs `libusb`, `libturbojpeg` and the DejaVu Sans fonts. GPU readings need an NVIDIA driver with NVML.
 A sensor that is missing shows a dash.
 
+## Install as a user service
+
+It replaces the Python service, which stays installed but disabled.
+
+```sh
+install -Dm755 target/release/thermalright-panel ~/.local/bin/thermalright-panel
+install -Dm644 thermalright-panel.service ~/.config/systemd/user/thermalright-panel.service
+systemctl --user daemon-reload
+systemctl --user disable --now thermalright-dashboard
+systemctl --user enable --now thermalright-panel
+```
+
+Go back to the Python service:
+
+```sh
+systemctl --user disable --now thermalright-panel
+systemctl --user enable --now thermalright-dashboard
+```
+
+After changing the settings, run `systemctl --user restart thermalright-panel`.
+
 ## Colour and burn-in
 
 - The text turns through the RGB wheel. The gold of the picture follows it and the blue-grey

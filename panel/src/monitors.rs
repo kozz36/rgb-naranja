@@ -1,7 +1,10 @@
 //! Asks KDE whether every monitor is off. Any doubt counts as "in use".
 use std::{
     collections::HashSet,
+    ffi::OsString,
     io::Read,
+    os::unix::net::UnixStream,
+    path::Path,
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
@@ -19,15 +22,33 @@ fn all_off(report: &str) -> bool {
     valid && !seen.is_empty()
 }
 
-pub fn asleep() -> bool {
-    ask("/usr/bin/kscreen-doctor", &["--dpms", "show"], TIMEOUT).is_some_and(|r| all_off(&r))
+/// Name of a Wayland socket that accepts connections, trying `preferred` first.
+///
+/// The service can start at boot, before the desktop, so WAYLAND_DISPLAY may be missing for its
+/// whole life. Without a live socket KDE's tool aborts, so it must not be started at all.
+fn display(runtime: &Path, preferred: Option<OsString>) -> Option<OsString> {
+    let mut found: Vec<OsString> = std::fs::read_dir(runtime)
+        .ok()?
+        .flatten()
+        .map(|e| e.file_name())
+        .filter(|n| n.to_str().is_some_and(|n| n.starts_with("wayland-") && !n.ends_with(".lock")))
+        .collect();
+    found.sort();
+    preferred.into_iter().chain(found).find(|n| UnixStream::connect(runtime.join(n)).is_ok())
 }
 
-fn ask(program: &str, args: &[&str], timeout: Duration) -> Option<String> {
+pub fn asleep(runtime: &Path) -> bool {
+    display(runtime, std::env::var_os("WAYLAND_DISPLAY"))
+        .and_then(|d| ask("/usr/bin/kscreen-doctor", &["--dpms", "show"], &d, TIMEOUT))
+        .is_some_and(|r| all_off(&r))
+}
+
+fn ask(program: &str, args: &[&str], display: &OsString, timeout: Duration) -> Option<String> {
     let mut child = Command::new(program)
         .args(args)
         .env("LC_ALL", "C.UTF-8")
         .env("LANG", "C.UTF-8")
+        .env("WAYLAND_DISPLAY", display)
         .env("QT_QPA_PLATFORM", "wayland")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -68,11 +89,27 @@ mod tests {
 
     #[test]
     fn failures_and_timeouts_give_no_report() {
-        assert_eq!(ask("/bin/echo", &["hi"], TIMEOUT).as_deref(), Some("hi\n"));
-        assert_eq!(ask("/bin/false", &[], TIMEOUT), None);
-        assert_eq!(ask("/nonexistent", &[], TIMEOUT), None);
+        let d = OsString::from("wayland-0");
+        assert_eq!(ask("/bin/echo", &["hi"], &d, TIMEOUT).as_deref(), Some("hi\n"));
+        assert_eq!(ask("/bin/false", &[], &d, TIMEOUT), None);
+        assert_eq!(ask("/nonexistent", &[], &d, TIMEOUT), None);
         let start = Instant::now();
-        assert_eq!(ask("/bin/sleep", &["5"], Duration::from_millis(100)), None);
+        assert_eq!(ask("/bin/sleep", &["5"], &d, Duration::from_millis(100)), None);
         assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn finds_the_desktop_even_when_the_service_started_before_it() {
+        use std::os::unix::net::UnixListener;
+        let dir = std::env::temp_dir().join(format!("panel-wl-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(display(&dir, None), None);
+        drop(UnixListener::bind(dir.join("wayland-0")).unwrap()); // stale socket file
+        std::fs::write(dir.join("wayland-1.lock"), "").unwrap();
+        assert_eq!(display(&dir, Some("wayland-0".into())), None);
+        let _live = UnixListener::bind(dir.join("wayland-1")).unwrap();
+        assert_eq!(display(&dir, None), Some("wayland-1".into()));
+        assert_eq!(display(&dir, Some("wayland-0".into())), Some("wayland-1".into()));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

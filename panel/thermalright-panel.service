@@ -1,0 +1,14 @@
+# User unit. With linger it starts at boot, before the desktop session.
+[Unit]
+Description=Thermalright OLED panel (lightweight)
+Conflicts=thermalright-dashboard.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/bin/thermalright-panel run
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target
