@@ -8,8 +8,6 @@ use std::{fs::File, io::BufReader, path::Path};
 
 /// Hue angle of the artwork's gold in the (Cb, Cr) plane, measured on the source picture.
 const GOLD: f32 = 2.525;
-/// Column of the face in the artwork.
-const FACE: f32 = 653.0;
 /// Fixed-point scale of the stored chroma.
 const CHROMA: f32 = 8192.0;
 
@@ -52,15 +50,15 @@ fn chroma(r: f32, g: f32, b: f32) -> (f32, f32, f32) {
     ((b - y) * 0.564, (r - y) * 0.713, y)
 }
 
-/// Mask picture: red marks the figure, green the back of the throne.
-struct Mask {
+/// Tightly packed RGB. In the mask picture, red marks the figure and green the back of the throne.
+struct Picture {
     data: Vec<u8>,
     width: usize,
     height: usize,
 }
 
-impl Mask {
-    fn load(path: &Path) -> Result<Self, String> {
+impl Picture {
+    fn load_mask(path: &Path) -> Result<Self, String> {
         let mut decoder = png::Decoder::new(BufReader::new(File::open(path).map_err(|e| e.to_string())?));
         decoder.set_transformations(png::Transformations::normalize_to_color8());
         let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
@@ -88,21 +86,24 @@ impl Mask {
 impl Art {
     pub fn load(c: &Config) -> Result<Self, String> {
         let bytes = std::fs::read(&c.art).map_err(|e| format!("{}: {e}", c.art.display()))?;
-        let (rgb, width, height) = jpeg::decode(&bytes).map_err(|e| format!("{}: {e}", c.art.display()))?;
-        let mask = Mask::load(&c.mask).map_err(|e| format!("{}: {e}", c.mask.display()))?;
-        Ok(Self::build(&rgb, width, height, &mask, c))
+        let (data, width, height) = jpeg::decode(&bytes).map_err(|e| format!("{}: {e}", c.art.display()))?;
+        let mask = Picture::load_mask(&c.mask).map_err(|e| format!("{}: {e}", c.mask.display()))?;
+        Ok(Self::build(&Picture { data, width, height }, &mask, c))
     }
 
-    fn build(rgb: &[u8], width: usize, height: usize, mask: &Mask, c: &Config) -> Self {
+    fn build(picture: &Picture, mask: &Picture, c: &Config) -> Self {
         let (sat, light, wall) = (c.saturation / 100.0, c.brightness / 100.0, c.wall / 100.0);
+        // Resized once here, so painting copies pixels one to one.
+        let zoom = c.zoom / 100.0;
+        let size = |n: usize| ((n as f32 * zoom).round() as usize).max(1);
+        let (width, height) = (size(picture.width), size(picture.height));
         let rows = height.min(HEIGHT);
         let mut texels = Vec::with_capacity(width * rows);
         for y in 0..rows {
             for column in 0..width {
                 let x = if c.mirror { width - 1 - column } else { column };
                 let (u, v) = ((x as f32 + 0.5) / width as f32, (y as f32 + 0.5) / height as f32);
-                let p = &rgb[(y * width + x) * 3..][..3];
-                let [r, g, b] = [p[0], p[1], p[2]].map(|n| n as f32 / 255.0);
+                let [r, g, b] = [0, 1, 2].map(|channel| picture.at(u, v, channel));
                 let (cb, cr, luma) = chroma(r, g, b);
                 let figure = mask.at(u, v, 0);
                 let throne = mask.at(u, v, 1) * (1.0 - figure);
@@ -124,7 +125,8 @@ impl Art {
                 });
             }
         }
-        let face = if c.mirror { width as f32 - FACE } else { FACE };
+        let face = c.face * zoom;
+        let face = if c.mirror { width as f32 - face } else { face };
         Self { texels, width, height: rows, face }
     }
 
@@ -171,6 +173,10 @@ mod tests {
 
     /// Left half gold throne, right half blue-grey figure.
     fn sample(mirror: bool) -> Art {
+        sample_at(mirror, 100.0)
+    }
+
+    fn sample_at(mirror: bool, zoom: f32) -> Art {
         let (w, h) = (1200, 720);
         let mut rgb = Vec::new();
         let mut data = Vec::new();
@@ -180,8 +186,8 @@ mod tests {
                 data.extend(if x < w / 2 { [0u8, 255, 0] } else { [255, 0, 0] });
             }
         }
-        let c = Config { mirror, ..Config::default() };
-        Art::build(&rgb, w, h, &Mask { data, width: w, height: h }, &c)
+        let c = Config { mirror, zoom, face: 653.0, ..Config::default() };
+        Art::build(&Picture { data: rgb, width: w, height: h }, &Picture { data, width: w, height: h }, &c)
     }
 
     fn pixel(art: &Art, colour: [u8; 3], white: f32, x: usize) -> [f32; 3] {
@@ -224,6 +230,18 @@ mod tests {
     fn mirror_swaps_the_sides() {
         let (plain, mirrored) = (sample(false), sample(true));
         assert_eq!(pixel(&plain, [255, 138, 31], 0.0, 300), pixel(&mirrored, [255, 138, 31], 0.0, 899));
+    }
+
+    #[test]
+    fn zoom_scales_the_picture_and_keeps_the_face_in_place() {
+        let art = sample_at(false, 50.0);
+        assert_eq!((art.width, art.height, art.face), (600, 360, 326.5));
+        let mut frame = vec![0; WIDTH * HEIGHT * 4];
+        art.paint(&mut frame, [255, 138, 31], 0.0, 800.0);
+        let lit = |x: usize, y: usize| frame[(y * WIDTH + x) * 4..][..3].iter().any(|p| *p > 0);
+        // The picture now spans columns 474 to 1073 and ends at row 359.
+        assert!(lit(600, 100) && lit(950, 100) && lit(600, 359));
+        assert!(!lit(470, 100) && !lit(1080, 100) && !lit(600, 360));
     }
 
     #[test]

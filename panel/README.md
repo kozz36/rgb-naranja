@@ -60,7 +60,9 @@ white = 85
 # picture, percent
 brightness = 62
 # visibility of the wall, percent
-wall = 14
+wall = 22
+# picture size, percent; smaller shows more of the body
+zoom = 78
 # horizontal position of the face, percent
 focus = 50
 # pixels, up to 60
@@ -73,5 +75,5 @@ title = MASTER
 
 `art`, `mask`, `font` and `font_bold`
 take file paths. The picture is not in this repository; by default it is read from
-`~/.local/share/rgb-naranja/panel/` (`art.jpg`, and `mask.png` where red marks the figure
-and green the back of the throne).
+`~/.local/share/rgb-naranja/panel/` (`art_wide.jpg`, and `mask_wide.png` where red marks the
+figure and green the back of the throne). `face` is the column of the face in that file (1193).

@@ -10,6 +10,10 @@ pub struct Config {
     pub white: f32,
     pub brightness: f32,
     pub wall: f32,
+    /// Picture size, percent of its own pixels.
+    pub zoom: f32,
+    /// Column of the face in the picture file.
+    pub face: f32,
     /// Horizontal position of the face, percent of the panel width.
     pub focus: f32,
     /// Drift amplitudes in pixels.
@@ -36,14 +40,16 @@ impl Default for Config {
             saturation: 85.0,
             white: 85.0,
             brightness: 62.0,
-            wall: 14.0,
+            wall: 22.0,
+            zoom: 78.0,
+            face: 1193.0,
             focus: 50.0,
             image_drift: 36.0,
             text_drift: 12.0,
             mirror: false,
             title: "MASTER".into(),
-            art: data.join("art.jpg"),
-            mask: data.join("mask.png"),
+            art: data.join("art_wide.jpg"),
+            mask: data.join("mask_wide.png"),
             font: fonts.join("DejaVuSans.ttf"),
             font_bold: fonts.join("DejaVuSans-Bold.ttf"),
         }
@@ -80,6 +86,8 @@ impl Config {
                 "white" => c.white = number(0.0, 100.0)?,
                 "brightness" => c.brightness = number(0.0, 100.0)?,
                 "wall" => c.wall = number(0.0, 100.0)?,
+                "zoom" => c.zoom = number(20.0, 200.0)?,
+                "face" => c.face = number(0.0, 8192.0)?,
                 "focus" => c.focus = number(0.0, 100.0)?,
                 "image_drift" => c.image_drift = number(0.0, 60.0)?,
                 "text_drift" => c.text_drift = number(0.0, 16.0)?,
