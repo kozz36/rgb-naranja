@@ -2,8 +2,11 @@
 mod art;
 mod config;
 mod jpeg;
+mod live;
+mod monitors;
 mod scene;
 mod sensors;
+mod usb;
 
 use config::Config;
 use std::{
@@ -20,10 +23,11 @@ pub const HEIGHT: usize = 720;
 const HELP: &str = "\
 Usage: thermalright-panel [--config FILE] COMMAND
 
+  run [SECONDS]           drive the panel until SIGTERM or Ctrl+C, or for SECONDS
   preview FILE [SECONDS]  sample the sensors for SECONDS (default 3) and write one PNG frame
   bench [FRAMES]          measure the cost of sampling, drawing and JPEG encoding
 
-These commands never open the USB panel.
+Only `run` opens the USB panel. It refuses to start while another dashboard is running.
 Settings are read from ~/.config/rgb-naranja/panel.conf when it exists.";
 
 fn unix_time() -> f64 {
@@ -133,11 +137,18 @@ fn run() -> Result<(), String> {
             preview(load_config(path)?, Path::new(file), count(rest.first(), 3)?)
         }
         ["bench", rest @ ..] if rest.len() < 2 => bench(load_config(path)?, count(rest.first(), 200)?),
+        ["run", rest @ ..] if rest.len() < 2 => {
+            let limit = match rest.first() {
+                Some(_) => Some(Duration::from_secs(count(rest.first(), 1)?.into())),
+                None => None,
+            };
+            live::run(load_scene(load_config(path)?)?, limit)
+        }
         ["-h" | "--help"] => {
             println!("{HELP}");
             Ok(())
         }
-        _ => Err(format!("unknown command\n\n{HELP}")),
+        _ => Err(format!("unknown command or arguments\n\n{HELP}")),
     }
 }
 

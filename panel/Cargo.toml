@@ -9,6 +9,7 @@ description = "Ultralight dashboard for the Thermalright 1600x720 OLED panel"
 ab_glyph = "0.2.32"
 libc = "0.2"
 nvml-wrapper = "0.10.0"
+rusb = "0.9.4"
 png = "0.17.16"
 tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
 

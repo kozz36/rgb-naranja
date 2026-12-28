@@ -201,7 +201,7 @@ impl Scene {
     }
 
     /// Draws one RGBA frame. `time` is in seconds; colour and position depend only on it.
-    pub fn draw(&mut self, time: f64, clock: &str, r: &Readings) -> &[u8] {
+    pub fn draw(&mut self, time: f64, clock: &str, r: &Readings) -> &mut [u8] {
         use Align::*;
         let c = &self.config;
         let turn = time / c.wheel_seconds;
@@ -237,7 +237,7 @@ impl Scene {
         let amount = r.ram.map_or("–".into(), |(u, t)| format!("{u:.1} / {t:.0} GB").replace('.', ","));
         pen.text(&amount, RIGHT, 672.0, 26.0, false, Left);
         pen.text(&format!("{} %", whole(percent)), RIGHT + COLUMN, 672.0, 26.0, true, Right);
-        self.frame.data()
+        self.frame.data_mut()
     }
 }
 
