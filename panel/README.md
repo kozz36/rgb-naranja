@@ -3,16 +3,20 @@
 Ultralight dashboard for the Thermalright 1600×720 OLED panel: CPU, GPU and RAM readings
 around a picture whose own tones follow the text colour. No Qt and no OpenGL.
 
-It does not drive the panel yet. The current commands never open the USB device:
-
 ```sh
 cargo build --release
+target/release/thermalright-panel run                    # drive the panel until Ctrl+C
 target/release/thermalright-panel preview frame.png 20   # 20 s of real sensor data, one PNG
 target/release/thermalright-panel bench                  # cost per frame
 cargo test --release
 ```
 
-Needs `libturbojpeg` and the DejaVu Sans fonts. GPU readings need an NVIDIA driver with NVML.
+`run` sends one frame per second. It refuses to start while another dashboard holds the lock,
+shows black while KDE reports every monitor off, and leaves the panel black when it stops.
+A USB error ends it with a non-zero exit, so that a supervisor can restart it.
+`preview` and `bench` never open the USB device.
+
+Needs `libusb`, `libturbojpeg` and the DejaVu Sans fonts. GPU readings need an NVIDIA driver with NVML.
 A sensor that is missing shows a dash.
 
 ## Colour and burn-in
