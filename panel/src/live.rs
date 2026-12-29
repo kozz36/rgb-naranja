@@ -61,10 +61,22 @@ pub fn run(mut scene: Scene, standby_command: String, limit: Option<Duration>) -
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).ok_or("XDG_RUNTIME_DIR is not set")?;
     let _lock = lock(&runtime)?;
     catch_signals();
+    let mut standby = Standby::new(standby_command);
+    // Before the panel: after a USB error during standby the lights must still come back.
+    if !monitors::asleep(&runtime) {
+        standby.update(false, Instant::now());
+    }
+    let result = drive(&mut scene, &mut standby, &runtime, limit);
+    if result.is_err() {
+        standby.finish();
+    }
+    result
+}
+
+fn drive(scene: &mut Scene, standby: &mut Standby, runtime: &Path, limit: Option<Duration>) -> Result<(), String> {
     let mut encoder = Encoder::new()?;
     let black = encoder.encode(&[0, 0, 0, 255].repeat(WIDTH * HEIGHT), WIDTH, HEIGHT)?.to_vec();
     let mut sensors = Sensors::new();
-    let mut standby = Standby::new(standby_command);
     let mut panel = usb::Panel::connect(usb::UsbLink::open()?)?;
     eprintln!("panel connected: variant {}, turned {}", panel.variant, panel.upside_down());
 
@@ -73,7 +85,7 @@ pub fn run(mut scene: Scene, standby_command: String, limit: Option<Duration>) -
     let mut sending = Duration::ZERO;
     while !STOP.load(Ordering::Relaxed) && limit.is_none_or(|l| start.elapsed() < l) {
         if Instant::now() >= poll {
-            let state = monitors::asleep(&runtime);
+            let state = monitors::asleep(runtime);
             if state != asleep {
                 eprintln!("{}", if state { "monitors off: panel black" } else { "monitors on" });
             }

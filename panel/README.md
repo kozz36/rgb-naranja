@@ -77,14 +77,17 @@ title = MASTER
 ## Lights off with the monitors
 
 `standby_command` is a shell command. It gets `off` once the monitors have been off for about
-10 seconds and `on` when they wake (and once when the program starts). The repository script turns every
+10 seconds and `on` when they wake (and once when the program starts). A command that fails
+runs up to four times. The repository script turns every
 OpenRGB light black and restores it, unless `rgb-toggle.sh` had already switched the lights off:
 
 ```ini
 standby_command = /path/to/rgb-naranja/scripts/rgb-standby.sh
 ```
 
-If the script is copied elsewhere, set `RGB_SCRIPTS` to the `scripts` folder in the same command.
+To install it apart from the repository, copy `rgb-off.sh`, `apply-naranja.sh` and
+`restore_gen1.py` next to it, or set `RGB_SCRIPTS` to their folder in the same command.
+Its test: `python3 -m unittest discover tests`.
 
 ## Files
 

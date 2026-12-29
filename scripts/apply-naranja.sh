@@ -28,8 +28,11 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     -z 1 -sz 22 -z 2 -sz 22 -z 3 -sz 22 >/dev/null 2>&1 || true
 
 # 3) Cargar el perfil naranja (RAM, GPU, teclado, placa onboard).
-"$OPENRGB" --noautoconnect --profile naranja >/dev/null 2>&1 || true
+#    Desde aquí un fallo de OpenRGB hace que el script termine con error.
+status=0
+"$OPENRGB" --noautoconnect --profile naranja >/dev/null 2>&1 || status=1
 
 # 4) Forzar la placa (incl. headers direccionables del cooler) a Direct naranja.
 "$OPENRGB" --noautoconnect -d "ASUS ROG STRIX X870-A GAMING WIFI" \
-    -m direct -c FF8000 >/dev/null 2>&1 || true
+    -m direct -c FF8000 >/dev/null 2>&1 || status=1
+exit "$status"
